@@ -2,6 +2,7 @@ import { createKafkaConsumer, TOPICS, CONSUMER_GROUPS } from '../bootstrap/kafka
 import { typesenseClient, ALIAS_PRODUCTS } from '../bootstrap/typesense.js';
 import { getDb } from '../bootstrap/database.js';
 import { logger } from '../bootstrap/logger.js';
+import { ALL_STORE_IDS } from '../locations/stores.js';
 
 export async function startIndexWorker(): Promise<void> {
   const consumer = createKafkaConsumer(CONSUMER_GROUPS.INDEX);
@@ -26,7 +27,7 @@ export async function startIndexWorker(): Promise<void> {
           aisle: category,
           tags: flat_search_tokens || [],
           flat_search_tokens: flat_search_tokens || [],
-          available_store_ids: available_store_ids || ['store_delhi_south_01', 'store_blr_koramangala_04', 'store_mum_andheri_02'],
+          available_store_ids: available_store_ids || ALL_STORE_IDS,
           price: Number(price),
           in_stock: true,
           embedding

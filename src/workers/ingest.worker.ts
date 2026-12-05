@@ -1,6 +1,7 @@
 import { createKafkaConsumer, getKafkaProducer, TOPICS, CONSUMER_GROUPS } from '../bootstrap/kafka.js';
 import { getDb } from '../bootstrap/database.js';
 import { logger } from '../bootstrap/logger.js';
+import { ALL_STORE_IDS } from '../locations/stores.js';
 
 export async function startIngestWorker(): Promise<void> {
   const consumer = createKafkaConsumer(CONSUMER_GROUPS.INGEST);
@@ -30,7 +31,7 @@ export async function startIngestWorker(): Promise<void> {
               aisle: payload.category,
               price: Number(payload.price),
               admin_tags: payload.tags || [],
-              available_store_ids: payload.assigned_store_ids || ['store_delhi_south_01', 'store_blr_koramangala_04', 'store_mum_andheri_02'],
+              available_store_ids: payload.assigned_store_ids || ALL_STORE_IDS,
               status: 'pending',
               createdAt: new Date(),
               updatedAt: new Date()

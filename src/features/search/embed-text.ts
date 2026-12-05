@@ -1,5 +1,6 @@
 import { ollamaClient } from '../../bootstrap/ollama.js';
 import { ENV } from '../../bootstrap/env.js';
+import { getActiveAISettings } from '../../ai/ai.config.js';
 import { logger } from '../../bootstrap/logger.js';
 
 /**
@@ -25,22 +26,30 @@ export function buildProductEmbedText(product: {
 }
 
 /**
- * Generates 1024-dimensional dense vector embeddings using local BGE-M3 via Ollama
+ * Generates dense vector embeddings using active AI settings (default BGE-M3 via Ollama)
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
+  const cleanText = text.trim();
+  const settings = await getActiveAISettings();
+  const embedModel = settings.embedModel || ENV.AI_EMBED_MODEL || 'bge-m3:latest';
+  const targetDims = settings.embedDims || ENV.AI_EMBED_DIMS || 1024;
+
   try {
     const res = await ollamaClient.embeddings({
-      model: ENV.EMBED_MODEL,
-      prompt: text
+      model: embedModel,
+      prompt: cleanText
     });
 
-    if (res.embedding && res.embedding.length > 0) {
+    if (Array.isArray(res.embedding) && res.embedding.length > 0) {
       return res.embedding;
     }
-    throw new Error('Empty embedding returned');
+    throw new Error('Empty embedding returned from Ollama');
   } catch (err: any) {
-    logger.warn({ err: err.message, textPreview: text.substring(0, 40) }, 'Ollama BGE-M3 embedding failed or offline, using deterministic vector');
-    return generateDeterministicVector(text, 1024);
+    logger.warn(
+      { err: err.message, model: embedModel, textPreview: cleanText.substring(0, 40) },
+      'Ollama BGE-M3 embedding failed or offline, using deterministic vector fallback'
+    );
+    return generateDeterministicVector(cleanText, targetDims);
   }
 }
 
@@ -64,4 +73,3 @@ export function generateDeterministicVector(seedText: string, dim: number = 1024
   const norm = Math.sqrt(vector.reduce((sum, v) => sum + v * v, 0));
   return vector.map(v => v / (norm || 1));
 }
-

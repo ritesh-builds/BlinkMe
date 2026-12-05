@@ -2,19 +2,24 @@
 
 import React, { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import StorefrontPage from '../page';
+import { StorefrontView } from '../../components/StorefrontView';
 
 function SearchPageContent() {
   const searchParams = useSearchParams();
   const q = searchParams.get('q') || '';
-  return <StorefrontPage />;
+  return <StorefrontView key={q} initialQuery={q} />;
 }
 
 export default function SearchRoute() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-sm font-bold text-slate-500">Loading search...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm font-bold text-slate-500">
+          Loading BlinkMe search...
+        </div>
+      }
+    >
       <SearchPageContent />
     </Suspense>
   );
 }
-

@@ -1,6 +1,7 @@
 import { connectMongo, closeMongo } from '../src/bootstrap/database.js';
 import { getKafkaProducer, TOPICS } from '../src/bootstrap/kafka.js';
 import { logger } from '../src/bootstrap/logger.js';
+import { ALL_STORE_IDS } from '../src/locations/stores.js';
 
 // Demo seed catalog: replace sample prices/brands with verified local catalog data before production.
 const SEED_CATALOG = [
@@ -3191,12 +3192,7 @@ async function seedProducts(): Promise<void> {
           value: JSON.stringify({
             eventId: `seed_${item.productId}`,
             ...item,
-            assigned_store_ids: [
-              'store_delhi_south_01',
-              'store_delhi_east_02',
-              'store_blr_koramangala_04',
-              'store_mum_andheri_02'
-            ]
+            assigned_store_ids: ALL_STORE_IDS
           })
         }]
       });

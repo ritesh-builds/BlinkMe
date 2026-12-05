@@ -9,18 +9,24 @@ export interface Product {
   price: number;
   originalPrice?: number;
   tags?: string[];
+  admin_tags?: string[];
   flat_search_tokens?: string[];
   available_store_ids?: string[];
   in_stock?: boolean;
+  status?: 'pending' | 'enriched' | 'indexed';
   image?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  indexedAt?: string;
 }
 
 export interface DarkStore {
   storeId: string;
   name: string;
   city: string;
+  state?: string;
   pincodes: string[];
-  address: string;
+  address?: string;
 }
 
 export interface SearchResponse {
@@ -78,3 +84,10 @@ export interface TagCandidate {
   status: 'pending' | 'approved' | 'rejected';
 }
 
+export interface PreviewTagsResponse {
+  mode: 'rules' | 'full';
+  tags?: string[];
+  ruleTags?: string[];
+  aiTags?: string[];
+  allVerifiedTags?: string[];
+}

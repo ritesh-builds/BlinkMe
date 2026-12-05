@@ -11,7 +11,7 @@ export interface TagGuardDecision {
 }
 
 /**
- * Tag Safety Gate (Jaldi V2):
+ * Tag Safety Gate (BlinkMe):
  * Checks every tag that is NOT in the curated KB using an LLM judge.
  * Fails closed (rejects on error/uncertainty). No static blacklist.
  */
@@ -36,7 +36,7 @@ export async function evaluateTagSafety(
   try {
     const settings = await getActiveAISettings();
 
-    const prompt = `You are a Content Safety & Quality Judge for an Indian Quick Commerce Grocery Platform (Jaldi V2).
+    const prompt = `You are a Content Safety & Quality Judge for an Indian Quick Commerce Grocery Platform (BlinkMe).
 Evaluate whether the following search tag is completely safe, family-friendly, non-abusive, and appropriate for the given product.
 
 Product: "${productTitle}"
@@ -81,17 +81,27 @@ Respond with ONLY valid JSON:
 }
 
 /**
- * Filters a list of tags through the safety gate in parallel
+ * Filters a list of tags through the safety gate with bounded concurrency
+ * so a single local Ollama instance is not overwhelmed during batch seeding.
  */
 export async function filterTagsWithGuard(
   tags: string[],
   productTitle: string,
   category: string
 ): Promise<string[]> {
-  const decisions = await Promise.all(
-    tags.map(t => evaluateTagSafety(t, productTitle, category))
-  );
+  const uniqueTags = Array.from(new Set(tags.map(t => t.trim().toLowerCase()).filter(Boolean)));
+  const allowed: string[] = [];
+  const batchSize = 3;
 
-  return decisions.filter(d => d.isAllowed).map(d => d.tag);
+  for (let i = 0; i < uniqueTags.length; i += batchSize) {
+    const chunk = uniqueTags.slice(i, i + batchSize);
+    const decisions = await Promise.all(
+      chunk.map(t => evaluateTagSafety(t, productTitle, category))
+    );
+    for (const d of decisions) {
+      if (d.isAllowed) allowed.push(d.tag);
+    }
+  }
+
+  return allowed;
 }
-

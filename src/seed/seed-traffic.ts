@@ -3,16 +3,16 @@ import { redis, connectRedis } from '../bootstrap/redis.js';
 import { logger } from '../bootstrap/logger.js';
 
 const SAMPLE_SEARCHES = [
-  { q: 'doodh', hits: 1, city: 'Delhi NCR' },
-  { q: 'aaloo', hits: 1, city: 'Delhi NCR' },
+  { q: 'doodh', hits: 1, city: 'Gurugram' },
+  { q: 'aaloo', hits: 1, city: 'Faridabad' },
   { q: 'बटाटा', hits: 1, city: 'Mumbai' },
   { q: 'curd', hits: 1, city: 'Bengaluru' },
-  { q: 'amul butter', hits: 0, city: 'Delhi NCR' }, // Zero result
-  { q: 'shimla mirch', hits: 0, city: 'Bengaluru' }, // Zero result
-  { q: 'avocado', hits: 0, city: 'Mumbai' }, // Zero result
-  { q: 'chai patti', hits: 1, city: 'Delhi NCR' },
-  { q: 'maggi', hits: 1, city: 'Bengaluru' },
-  { q: 'atta 5kg', hits: 1, city: 'Delhi NCR' }
+  { q: 'amul butter', hits: 0, city: 'Rohtak' }, // Zero result
+  { q: 'shimla mirch', hits: 0, city: 'Hisar' }, // Zero result
+  { q: 'avocado', hits: 0, city: 'Panipat' }, // Zero result
+  { q: 'chai patti', hits: 1, city: 'Karnal' },
+  { q: 'maggi', hits: 1, city: 'Ambala' },
+  { q: 'atta 5kg', hits: 1, city: 'Panchkula' }
 ];
 
 async function seedTraffic(): Promise<void> {

@@ -1,14 +1,46 @@
-import { SearchResponse, DarkStore, DashboardOverview, TagCandidate, Product } from './types';
+import {
+  SearchResponse,
+  DarkStore,
+  DashboardOverview,
+  TagCandidate,
+  Product,
+  PreviewTagsResponse
+} from './types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5004';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5004';
 
-export async function searchProducts(params: {
-  q: string;
-  storeId?: string;
-  pincode?: string;
-  page?: number;
-  ignore?: string;
-}): Promise<SearchResponse> {
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
+  try {
+    const data = await res.json();
+    if (typeof data?.error === 'string') return data.error;
+    if (typeof data?.message === 'string') return data.message;
+    if (typeof data?.reason === 'string') return data.reason;
+  } catch {
+    // ignore JSON parse failure
+  }
+  if (res.status === 429) return 'Too many requests. Please wait a moment and try again.';
+  return `${fallback} (HTTP ${res.status})`;
+}
+
+export async function searchProducts(
+  params: {
+    q: string;
+    storeId?: string;
+    pincode?: string;
+    page?: number;
+    ignore?: string;
+  },
+  signal?: AbortSignal
+): Promise<SearchResponse> {
   const query = new URLSearchParams();
   if (params.q) query.set('q', params.q);
   if (params.storeId) query.set('storeId', params.storeId);
@@ -17,22 +49,29 @@ export async function searchProducts(params: {
   if (params.ignore) query.set('ignore', params.ignore);
 
   const res = await fetch(`${API_BASE_URL}/search?${query.toString()}`, {
-    cache: 'no-store'
+    cache: 'no-store',
+    signal
   });
-  if (!res.ok) throw new Error(`Search failed: ${res.statusText}`);
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Search request failed'), res.status);
+  }
   return res.json();
 }
 
-export async function getSearchSuggestions(q: string, storeId?: string): Promise<string[]> {
+export async function getSearchSuggestions(
+  q: string,
+  storeId?: string,
+  signal?: AbortSignal
+): Promise<string[]> {
   if (!q || q.trim().length < 2) return [];
   const query = new URLSearchParams({ q });
   if (storeId) query.set('storeId', storeId);
 
   try {
-    const res = await fetch(`${API_BASE_URL}/search/suggest?${query.toString()}`);
+    const res = await fetch(`${API_BASE_URL}/search/suggest?${query.toString()}`, { signal });
     if (!res.ok) return [];
     const data = await res.json();
-    return data.suggestions || [];
+    return Array.isArray(data.suggestions) ? data.suggestions : [];
   } catch {
     return [];
   }
@@ -43,84 +82,79 @@ export async function getPopularKeywords(storeId?: string): Promise<{
   popularKeywords: string[];
 }> {
   try {
-    const query = storeId ? `?storeId=${storeId}` : '';
+    const query = storeId ? `?storeId=${encodeURIComponent(storeId)}` : '';
     const res = await fetch(`${API_BASE_URL}/search/popular${query}`);
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error('Failed to load popular keywords');
     return res.json();
   } catch {
     return {
-      trendingCategories: [
-        { name: 'Dairy & Breakfast', icon: '🥛' },
-        { name: 'Vegetables & Fruits', icon: '🥔' },
-        { name: 'Munchies & Snacks', icon: '🍿' },
-        { name: 'Cold Drinks & Juices', icon: '🥤' },
-        { name: 'Instant & Frozen', icon: '🍜' }
-      ],
+      trendingCategories: [],
       popularKeywords: ['doodh', 'aaloo', 'amul butter', 'onion', 'bread', 'maggi', 'curd']
     };
   }
 }
 
 export async function getDarkStores(): Promise<DarkStore[]> {
+  const res = await fetch(`${API_BASE_URL}/locations/stores`);
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Failed to load dark stores'), res.status);
+  }
+  const data = await res.json();
+  return data.stores || [];
+}
+
+export async function getCities(): Promise<string[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/locations/stores`);
-    if (!res.ok) throw new Error();
+    const res = await fetch(`${API_BASE_URL}/locations/cities`);
+    if (!res.ok) return [];
     const data = await res.json();
-    return data.stores || [];
+    return Array.isArray(data.cities) ? data.cities : [];
   } catch {
-    return [
-      {
-        storeId: 'store_delhi_south_01',
-        name: 'Hauz Khas Dark Store',
-        city: 'Delhi NCR',
-        pincodes: ['110016', '110017', '110049'],
-        address: 'Plot 4, Aurobindo Marg, Hauz Khas'
-      },
-      {
-        storeId: 'store_blr_koramangala_04',
-        name: 'Koramangala 4th Block Store',
-        city: 'Bengaluru',
-        pincodes: ['560034', '560095'],
-        address: '80 Feet Road, 4th Block, Koramangala'
-      },
-      {
-        storeId: 'store_mum_andheri_02',
-        name: 'Andheri West Dark Store',
-        city: 'Mumbai',
-        pincodes: ['400053', '400058'],
-        address: 'Veera Desai Industrial Estate, Andheri West'
-      }
-    ];
+    return [];
   }
 }
 
 export async function resolveStoreByPincode(pincode: string): Promise<DarkStore | null> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/locations/resolve?pincode=${encodeURIComponent(pincode)}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.store || null;
-  } catch {
-    return null;
+  const res = await fetch(`${API_BASE_URL}/locations/resolve?pincode=${encodeURIComponent(pincode)}`);
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Failed to resolve pincode'), res.status);
   }
+  const data = await res.json();
+  return data.store || null;
 }
 
-export async function getCatalogProducts(page: number = 1, limit: number = 24): Promise<{ page: number; items: Product[] }> {
+export async function getCatalogProducts(
+  page: number = 1,
+  limit: number = 24,
+  signal?: AbortSignal
+): Promise<{ page: number; items: Product[] }> {
+  const res = await fetch(`${API_BASE_URL}/products?page=${page}&limit=${limit}`, {
+    cache: 'no-store',
+    signal
+  });
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Failed to load catalog products'), res.status);
+  }
+  return res.json();
+}
+
+export async function getProductCategories(): Promise<string[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/products?page=${page}&limit=${limit}`, {
-      cache: 'no-store'
-    });
-    if (!res.ok) return { page, items: [] };
-    return res.json();
+    const res = await fetch(`${API_BASE_URL}/products/categories`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data.aisles) ? data.aisles : [];
   } catch {
-    return { page, items: [] };
+    return [];
   }
 }
 
 export async function sendAnalyticsEvent(event: {
-  type: 'search' | 'click' | 'add_to_cart';
+  type: 'click' | 'add_to_cart';
   query?: string;
   productId?: string;
+  storeId?: string;
+  city?: string;
   shopperId?: string;
 }): Promise<void> {
   try {
@@ -133,23 +167,29 @@ export async function sendAnalyticsEvent(event: {
       })
     });
   } catch {
-    // Analytics failures must not break client UI
+    // Non-blocking telemetry
   }
 }
 
-export async function previewProductTags(payload: {
-  title: string;
-  category: string;
-  brand?: string;
-  pack_size?: string;
-  mode?: 'rules' | 'full';
-}): Promise<{ ruleTags: string[]; aiTags?: string[]; allVerifiedTags?: string[] }> {
+export async function previewProductTags(
+  payload: {
+    title: string;
+    category: string;
+    brand?: string;
+    pack_size?: string;
+    mode?: 'rules' | 'full';
+  },
+  signal?: AbortSignal
+): Promise<PreviewTagsResponse> {
   const res = await fetch(`${API_BASE_URL}/products/preview-tags`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
+    body: JSON.stringify(payload),
+    signal
   });
-  if (!res.ok) throw new Error('Failed to preview tags');
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Failed to preview tags'), res.status);
+  }
   return res.json();
 }
 
@@ -162,13 +202,15 @@ export async function createProduct(payload: {
   price: number;
   tags: string[];
   assigned_store_ids?: string[];
-}): Promise<{ status: string; productId: string; message: string }> {
+}): Promise<{ status: string; productId: string; eventId?: string; message: string }> {
   const res = await fetch(`${API_BASE_URL}/products`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
-  if (!res.ok) throw new Error('Product creation failed');
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Product ingestion failed'), res.status);
+  }
   return res.json();
 }
 
@@ -177,7 +219,9 @@ export async function getDashboardOverview(city?: string): Promise<DashboardOver
   const res = await fetch(`${API_BASE_URL}/analytics/overview${query}`, {
     cache: 'no-store'
   });
-  if (!res.ok) throw new Error('Failed to fetch dashboard overview');
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Failed to fetch dashboard overview'), res.status);
+  }
   return res.json();
 }
 
@@ -185,7 +229,9 @@ export async function getPendingSuggestions(): Promise<TagCandidate[]> {
   const res = await fetch(`${API_BASE_URL}/analytics/suggestions`, {
     cache: 'no-store'
   });
-  if (!res.ok) return [];
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Failed to fetch tag suggestions'), res.status);
+  }
   const data = await res.json();
   return data.suggestions || [];
 }
@@ -205,6 +251,8 @@ export async function rejectSuggestion(id: string): Promise<{ success: boolean }
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ id })
   });
+  if (!res.ok) {
+    throw new ApiError(await parseErrorMessage(res, 'Failed to reject tag suggestion'), res.status);
+  }
   return res.json();
 }
-
