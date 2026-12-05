@@ -202,7 +202,7 @@ export function Header({
             {showDropdown && dropdownItems.length > 0 && (
               <div
                 role="listbox"
-                className="absolute top-full left-0 right-0 mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50"
+                className="blink-dropdown-in absolute top-full left-0 right-0 mt-1.5 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50"
               >
                 <div className="px-3.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                   {dropdownItems[0].kind === 'recent' ? 'Recent Searches' : 'Suggestions'}
@@ -241,12 +241,15 @@ export function Header({
               type="button"
               onClick={() => setIsCartOpen(true)}
               aria-label={`Open cart with ${totalItems} items`}
-              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-2xl font-bold text-sm transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+              className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white px-3.5 py-2 rounded-2xl font-bold text-sm transition-all duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
             >
               <div className="relative">
                 <ShoppingBagIcon className="w-5 h-5 text-white" />
                 {totalItems > 0 && (
-                  <span className="absolute -top-2 -right-2 bg-amber-400 text-slate-950 text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center">
+                  <span
+                    key={totalItems}
+                    className="blink-pop absolute -top-2 -right-2 bg-amber-400 text-slate-950 text-[10px] font-black w-4 h-4 rounded-full flex items-center justify-center"
+                  >
                     {totalItems}
                   </span>
                 )}

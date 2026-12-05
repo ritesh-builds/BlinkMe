@@ -90,7 +90,7 @@ export function TagPillGroup({
             return (
               <span
                 key={tag.value}
-                className={`inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1 rounded-xl text-xs font-bold border ${
+                className={`blink-pop inline-flex items-center gap-1.5 pl-2.5 pr-2 py-1 rounded-xl text-xs font-bold border transition-colors duration-150 ${
                   isAI
                     ? 'bg-amber-50 text-amber-950 border-amber-200'
                     : 'bg-white text-slate-800 border-slate-200'

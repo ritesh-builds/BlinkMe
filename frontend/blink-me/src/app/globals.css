@@ -27,6 +27,113 @@ body {
   scrollbar-width: none;
 }
 
+/* Lightweight quick-commerce micro-animations */
+@keyframes blinkFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes blinkPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  70% {
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes blinkSlideRight {
+  from {
+    opacity: 0.4;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes blinkModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes blinkBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes blinkDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes blinkShimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.blink-fade-up {
+  animation: blinkFadeUp 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.blink-pop {
+  animation: blinkPop 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.blink-slide-right {
+  animation: blinkSlideRight 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.blink-modal-in {
+  animation: blinkModalIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.blink-backdrop-in {
+  animation: blinkBackdropIn 180ms ease-out both;
+}
+
+.blink-dropdown-in {
+  animation: blinkDropdownIn 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.blink-shimmer {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: blinkShimmer 1.3s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

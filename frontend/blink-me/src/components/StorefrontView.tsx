@@ -351,17 +351,20 @@ export function StorefrontView({ initialQuery = '' }: StorefrontViewProps) {
             className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4"
           >
             {Array.from({ length: 12 }).map((_, i) => (
-              <div key={i} className="bg-white rounded-2xl p-3 border border-slate-200/70 animate-pulse space-y-3">
-                <div className="aspect-square bg-slate-100 rounded-xl" />
-                <div className="h-3 bg-slate-100 rounded w-2/3" />
-                <div className="h-4 bg-slate-100 rounded w-full" />
-                <div className="h-7 bg-slate-100 rounded-xl w-1/2" />
+              <div key={i} className="bg-white rounded-2xl p-3 border border-slate-200/70 space-y-3">
+                <div className="aspect-square blink-shimmer rounded-xl" />
+                <div className="h-3 blink-shimmer rounded w-2/3" />
+                <div className="h-4 blink-shimmer rounded w-full" />
+                <div className="h-7 blink-shimmer rounded-xl w-1/2" />
               </div>
             ))}
           </div>
         ) : !errorMessage && visibleProducts.length > 0 ? (
           <>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
+            <div
+              key={`${searchQuery}-${selectedCategory}-${sortBy}-${page}`}
+              className="blink-fade-up grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4"
+            >
               {visibleProducts.map((product, idx) => (
                 <ProductCard
                   key={product.id || product.productId || `item-${idx}`}

@@ -21,7 +21,7 @@ export function CategoryPills({ selectedCategory, onSelectCategory }: CategoryPi
               type="button"
               aria-pressed={isSelected}
               onClick={() => onSelectCategory(cat.id)}
-              className={`flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-2xl text-xs font-bold transition whitespace-nowrap border cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
+              className={`flex items-center gap-2 pl-2 pr-3.5 py-1.5 rounded-2xl text-xs font-bold transition-all duration-150 active:scale-95 whitespace-nowrap border cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 ${
                 isSelected
                   ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs'
                   : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-300'

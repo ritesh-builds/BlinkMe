@@ -1,5 +1,7 @@
-import { connectMongo, closeMongo } from '../src/bootstrap/database.js';
+import { connectMongo, getDb, closeMongo } from '../src/bootstrap/database.js';
 import { getKafkaProducer, TOPICS } from '../src/bootstrap/kafka.js';
+import { ensureTypesenseCollection, typesenseClient, ALIAS_PRODUCTS } from '../src/bootstrap/typesense.js';
+import { generateEmbedding, buildProductEmbedText } from '../src/features/search/embed-text.js';
 import { logger } from '../src/bootstrap/logger.js';
 import { ALL_STORE_IDS } from '../src/locations/stores.js';
 
@@ -3172,39 +3174,255 @@ const SEED_CATALOG = [
   }
 ] as const;
 
-async function seedProducts(): Promise<void> {
-  // Parse --count=N from CLI (e.g. pnpm seed --count=100)
-  const countArg = process.argv.find(arg => arg.startsWith('--count='));
-  const targetCount = countArg ? parseInt(countArg.split('=')[1], 10) : SEED_CATALOG.length;
-  const itemsToSeed = SEED_CATALOG.slice(0, Math.min(targetCount, SEED_CATALOG.length));
+interface SeedProduct {
+  productId: string;
+  baseProductId: string;
+  title: string;
+  pack_size: string;
+  brand: string;
+  category: string;
+  price: number;
+  tags: readonly string[];
+}
 
-  logger.info({ totalAvailable: SEED_CATALOG.length, seedingCount: itemsToSeed.length }, 'Seeding products into BlinkMe ingestion pipeline...');
+interface VariantSpec {
+  suffix: string;
+  label: string;
+  packSize: string;
+  priceFactor: number;
+}
+
+function getVariantSpecs(item: { pack_size: string }): VariantSpec[] {
+  const size = item.pack_size.toLowerCase();
+
+  if (size.includes('kg')) {
+    return [
+      { suffix: '500g', label: '500 g Pack', packSize: '500 g', priceFactor: 0.55 },
+      { suffix: '2kg', label: '2 kg Saver Pack', packSize: '2 kg', priceFactor: 1.9 },
+      { suffix: 'family_5kg', label: '5 kg Family Pack', packSize: '5 kg', priceFactor: 4.5 }
+    ];
+  }
+  if (size.includes('ml') || size.endsWith(' l')) {
+    return [
+      { suffix: '1l', label: '1 L Pack', packSize: '1 L', priceFactor: 1.85 },
+      { suffix: '250ml', label: '250 ml Mini Pack', packSize: '250 ml', priceFactor: 0.55 },
+      { suffix: 'pack2', label: 'Pack of 2', packSize: `2 x ${item.pack_size}`, priceFactor: 1.9 }
+    ];
+  }
+  return [
+    { suffix: 'small', label: 'Mini Pack', packSize: 'Mini Pack', priceFactor: 0.6 },
+    { suffix: 'pack2', label: 'Pack of 2', packSize: `2 x ${item.pack_size}`, priceFactor: 1.9 },
+    { suffix: 'family', label: 'Family Saver Pack', packSize: `3 x ${item.pack_size}`, priceFactor: 2.75 }
+  ];
+}
+
+function buildExpandedCatalog(): SeedProduct[] {
+  const expanded: SeedProduct[] = SEED_CATALOG.map(base => ({
+    ...base,
+    baseProductId: base.productId
+  }));
+
+  for (const base of SEED_CATALOG) {
+    const specs = getVariantSpecs(base);
+    for (const spec of specs) {
+      const scaledPrice = Math.max(10, Math.round(base.price * spec.priceFactor));
+      expanded.push({
+        productId: `${base.productId}_${spec.suffix}`,
+        baseProductId: base.productId,
+        title: `${base.title} (${spec.label})`,
+        pack_size: spec.packSize,
+        brand: base.brand,
+        category: base.category,
+        price: scaledPrice,
+        tags: Array.from(new Set([...base.tags, spec.packSize.toLowerCase(), spec.label.toLowerCase()]))
+      });
+    }
+  }
+
+  return expanded;
+}
+
+const DEFAULT_SAFE_AI_COUNT = 800;
+
+async function fastSeedDirect(itemsToSeed: SeedProduct[]): Promise<void> {
+  logger.info(
+    { seedingCount: itemsToSeed.length },
+    '⚡ Fast Seed Mode: Computing base BGE-M3 vectors & bulk-upserting MongoDB + Typesense...'
+  );
+
   await connectMongo();
+  await ensureTypesenseCollection();
+  const db = getDb();
 
+  // Compute BGE-M3 embedding once per unique base product (reused across its pack-size variants)
+  const baseVectorCache = new Map<string, number[]>();
+  const uniqueBases = Array.from(
+    new Map(itemsToSeed.map(item => [item.baseProductId, item])).values()
+  );
+
+  const EMBED_CONCURRENCY = 4;
+  for (let i = 0; i < uniqueBases.length; i += EMBED_CONCURRENCY) {
+    const chunk = uniqueBases.slice(i, i + EMBED_CONCURRENCY);
+    await Promise.all(
+      chunk.map(async base => {
+        const embedText = buildProductEmbedText({
+          title: base.title,
+          brand: base.brand,
+          category: base.category,
+          flat_search_tokens: [...base.tags]
+        });
+        const vector = await generateEmbedding(embedText);
+        baseVectorCache.set(base.baseProductId, vector);
+      })
+    );
+
+    if ((i + EMBED_CONCURRENCY) % 40 === 0 || i + EMBED_CONCURRENCY >= uniqueBases.length) {
+      logger.info(
+        { embeddedBases: Math.min(i + EMBED_CONCURRENCY, uniqueBases.length), totalBases: uniqueBases.length },
+        'Generated BGE-M3 embeddings for base catalog items'
+      );
+    }
+  }
+
+  // Bulk write to MongoDB + Typesense in safe chunks
+  const CHUNK_SIZE = 100;
+  for (let i = 0; i < itemsToSeed.length; i += CHUNK_SIZE) {
+    const chunk = itemsToSeed.slice(i, i + CHUNK_SIZE);
+    const now = new Date();
+
+    const mongoOps = chunk.map(item => {
+      const tokens = Array.from(new Set(item.tags.map(t => t.trim().toLowerCase()).filter(Boolean)));
+      const vector = baseVectorCache.get(item.baseProductId) || [];
+      return {
+        updateOne: {
+          filter: { productId: item.productId },
+          update: {
+            $set: {
+              productId: item.productId,
+              title: item.title,
+              pack_size: item.pack_size,
+              brand: item.brand || 'Generic',
+              category: item.category,
+              aisle: item.category,
+              price: Number(item.price),
+              admin_tags: tokens,
+              flat_search_tokens: tokens,
+              available_store_ids: ALL_STORE_IDS,
+              embedding: vector,
+              status: 'indexed',
+              indexedAt: now,
+              updatedAt: now
+            },
+            $setOnInsert: { createdAt: now }
+          },
+          upsert: true
+        }
+      };
+    });
+
+    await db.collection('products').bulkWrite(mongoOps, { ordered: false });
+
+    const typesenseDocs = chunk.map(item => {
+      const tokens = Array.from(new Set(item.tags.map(t => t.trim().toLowerCase()).filter(Boolean)));
+      return {
+        id: item.productId,
+        title: item.title,
+        brand: item.brand || 'Generic',
+        category: item.category,
+        aisle: item.category,
+        tags: tokens,
+        flat_search_tokens: tokens,
+        available_store_ids: ALL_STORE_IDS,
+        price: Number(item.price),
+        in_stock: true,
+        embedding: baseVectorCache.get(item.baseProductId) || []
+      };
+    });
+
+    await typesenseClient
+      .collections(ALIAS_PRODUCTS)
+      .documents()
+      .import(typesenseDocs, { action: 'upsert' });
+
+    logger.info(
+      { indexed: Math.min(i + CHUNK_SIZE, itemsToSeed.length), total: itemsToSeed.length },
+      'Bulk indexed batch into MongoDB & Typesense ✅'
+    );
+  }
+
+  await closeMongo();
+}
+
+async function seedProducts(): Promise<void> {
+  const fullCatalog = buildExpandedCatalog();
+  const useMax = process.argv.includes('--max');
+  const useFast = process.argv.includes('--fast');
+  const countArg = process.argv.find(arg => arg.startsWith('--count='));
+  const parsedCount = countArg ? parseInt(countArg.split('=')[1], 10) : NaN;
+
+  const targetCount = useMax
+    ? fullCatalog.length
+    : !Number.isNaN(parsedCount) && parsedCount > 0
+    ? parsedCount
+    : Math.min(DEFAULT_SAFE_AI_COUNT, fullCatalog.length);
+
+  const itemsToSeed = fullCatalog.slice(0, Math.min(targetCount, fullCatalog.length));
+
+  if (useFast) {
+    await fastSeedDirect(itemsToSeed);
+    logger.info({ count: itemsToSeed.length }, '🎉 Fast seed complete! All products are ready for search.');
+    return;
+  }
+
+  logger.info(
+    {
+      baseCatalog: SEED_CATALOG.length,
+      totalGenerated: fullCatalog.length,
+      seedingCount: itemsToSeed.length
+    },
+    'Seeding BlinkMe catalog via Kafka ingestion pipeline...'
+  );
+
+  await connectMongo();
   const producer = await getKafkaProducer();
+
+  const BATCH_SIZE = 25;
   try {
-    for (const item of itemsToSeed) {
-      logger.info({ productId: item.productId, title: item.title }, 'Publishing product ingestion event...');
+    for (let i = 0; i < itemsToSeed.length; i += BATCH_SIZE) {
+      const batch = itemsToSeed.slice(i, i + BATCH_SIZE);
       await producer.send({
         topic: TOPICS.INGEST,
-        messages: [{
+        messages: batch.map(item => ({
           key: item.productId,
           value: JSON.stringify({
             eventId: `seed_${item.productId}`,
             ...item,
             assigned_store_ids: ALL_STORE_IDS
           })
-        }]
+        }))
       });
+
+      logger.info(
+        { published: Math.min(i + BATCH_SIZE, itemsToSeed.length), total: itemsToSeed.length },
+        'Published product batch to Kafka ingest queue'
+      );
+
+      await new Promise(resolve => setTimeout(resolve, 120));
     }
-    logger.info({ count: itemsToSeed.length }, 'Seed events published! Kafka workers will enrich and index them.');
+
+    logger.info(
+      { count: itemsToSeed.length },
+      'Seed events published! Kafka workers are enriching embeddings & indexing Typesense.'
+    );
   } finally {
+    await producer.disconnect().catch(() => {});
     await closeMongo();
-    // Producer lifecycle is managed by bootstrap/kafka.ts in this project.
   }
 }
 
-seedProducts().catch((error) => {
-  logger.error({ err: error }, 'Product seeding failed');
-  process.exitCode = 1;
-});
+seedProducts()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    logger.error({ err: error }, 'Product seeding failed');
+    process.exit(1);
+  });

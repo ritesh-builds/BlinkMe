@@ -31,12 +31,12 @@ export function CartDrawer() {
       aria-labelledby="cart-drawer-title"
     >
       <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+        className="blink-backdrop-in fixed inset-0 bg-black/50 backdrop-blur-xs"
         onClick={() => setIsCartOpen(false)}
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex pl-8">
-        <div className="w-screen max-w-md bg-white shadow-2xl flex flex-col border-l border-slate-200">
+        <div className="blink-slide-right w-screen max-w-md bg-white shadow-2xl flex flex-col border-l border-slate-200">
           {/* Drawer Header */}
           <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white">
             <div className="flex items-center gap-2.5">
@@ -94,7 +94,7 @@ export function CartDrawer() {
                 return (
                   <div
                     key={id}
-                    className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100"
+                    className="blink-fade-up flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-100 hover:border-slate-200 transition-colors duration-150"
                   >
                     <div className="flex-1 min-w-0">
                       <h4 className="text-xs font-bold text-slate-900 truncate">{product.title}</h4>

@@ -376,7 +376,7 @@ export default function AdminPage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 w-full flex-1 space-y-6">
         {/* TAB 1: ANALYTICS OVERVIEW */}
         {activeTab === 'overview' && (
-          <div className="space-y-6">
+          <div className="blink-fade-up space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-lg font-black text-slate-900">Search &amp; Demand Overview</h1>
@@ -490,7 +490,7 @@ export default function AdminPage() {
 
         {/* TAB 2: CATALOG MANAGEMENT & ASYNC KAFKA INGESTION */}
         {activeTab === 'catalog' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="blink-fade-up grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Add Product Form */}
             <section className="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200/80 space-y-5">
               <div>
@@ -699,7 +699,7 @@ export default function AdminPage() {
 
         {/* TAB 3: AI TAG SAFETY QUEUE */}
         {activeTab === 'tag_safety' && (
-          <div className="space-y-4">
+          <div className="blink-fade-up space-y-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200/80 flex items-start gap-3">
               <ShieldCheckIcon className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
               <div>

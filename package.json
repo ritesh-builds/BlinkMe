@@ -15,6 +15,7 @@
     "infra:up": "docker compose -f infra/kafka/compose.yaml -f infra/typesense/compose.yaml -f infra/mongo/compose.yaml up -d",
     "infra:down": "docker compose -f infra/kafka/compose.yaml -f infra/typesense/compose.yaml -f infra/mongo/compose.yaml down",
     "seed": "tsx scripts/seed-products.ts",
+    "seed:fast": "tsx scripts/seed-products.ts --fast",
     "seed:products": "tsx scripts/seed-products.ts",
     "seed:traffic": "tsx src/seed/seed-traffic.ts",
     "reindex": "tsx src/search/reindex.ts",

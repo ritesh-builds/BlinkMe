@@ -33,7 +33,7 @@ export function ProductCard({ product, etaLabel = 'Est. 10 mins' }: ProductCardP
   };
 
   return (
-    <article className="group relative flex flex-col justify-between bg-white rounded-2xl p-3 border border-slate-200/80 hover:border-emerald-300 hover:shadow-md transition duration-150">
+    <article className="group relative flex flex-col justify-between bg-white rounded-2xl p-3 border border-slate-200/80 hover:border-emerald-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200/60 transition-all duration-200 ease-out">
       {/* Top Media & ETA Pill */}
       <button
         type="button"
@@ -41,7 +41,7 @@ export function ProductCard({ product, etaLabel = 'Est. 10 mins' }: ProductCardP
         aria-label={`View ${product.title}`}
         className="relative aspect-square w-full rounded-xl bg-slate-50 flex items-center justify-center p-3 overflow-hidden text-left focus-visible:outline-2 focus-visible:outline-emerald-600 cursor-pointer"
       >
-        <div className="absolute top-2 left-2 z-10 flex items-center gap-1 bg-white/95 px-2 py-0.5 rounded-md border border-slate-200/70">
+        <div className="absolute top-2 left-2 z-10 flex items-center gap-1 bg-white/95 px-2 py-0.5 rounded-md border border-slate-200/70 transition-transform duration-200 group-hover:scale-105">
           <ClockIcon className="w-3 h-3 text-emerald-600" />
           <span className="text-[10px] font-bold text-slate-700 tracking-tight uppercase">
             {etaLabel}
@@ -108,31 +108,31 @@ export function ProductCard({ product, etaLabel = 'Est. 10 mins' }: ProductCardP
                 addToCart(product, { storeId: currentStore.storeId, city: currentStore.city })
               }
               aria-label={`Add ${product.title} to cart`}
-              className="px-3.5 py-1.5 rounded-xl border border-emerald-600 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 font-extrabold text-xs transition active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
+              className="px-3.5 py-1.5 rounded-xl border border-emerald-600 bg-emerald-50 hover:bg-emerald-600 hover:text-white text-emerald-700 font-extrabold text-xs transition-all duration-150 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
             >
               ADD
             </button>
           ) : (
             <div
-              className="flex items-center gap-1.5 bg-emerald-700 text-white rounded-xl px-2 py-1"
+              className="blink-pop flex items-center gap-1.5 bg-emerald-700 text-white rounded-xl px-2 py-1 shadow-xs"
               role="group"
               aria-label={`Quantity controls for ${product.title}`}
             >
               <button
                 type="button"
                 onClick={() => updateQuantity(id, quantity - 1)}
-                className="w-5 h-5 flex items-center justify-center hover:bg-emerald-800 rounded-md transition cursor-pointer"
+                className="w-5 h-5 flex items-center justify-center hover:bg-emerald-800 rounded-md transition active:scale-90 cursor-pointer"
                 aria-label={`Decrease ${product.title} quantity`}
               >
                 <MinusIcon className="w-3.5 h-3.5 text-white" />
               </button>
-              <span className="text-xs font-black min-w-4 text-center" aria-live="polite">
+              <span key={quantity} className="blink-pop text-xs font-black min-w-4 text-center" aria-live="polite">
                 {quantity}
               </span>
               <button
                 type="button"
                 onClick={() => updateQuantity(id, quantity + 1)}
-                className="w-5 h-5 flex items-center justify-center hover:bg-emerald-800 rounded-md transition cursor-pointer"
+                className="w-5 h-5 flex items-center justify-center hover:bg-emerald-800 rounded-md transition active:scale-90 cursor-pointer"
                 aria-label={`Increase ${product.title} quantity`}
               >
                 <PlusIcon className="w-3.5 h-3.5 text-white" />
