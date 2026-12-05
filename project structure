@@ -1,0 +1,542 @@
+BlinkMe/
+├── docker-compose.yml              # Kafka/Redpanda, MongoDB, Redis, Typesense
+├── .env.example                    # Ollama URLs, DB credentials, Kafka broker ports
+├── package.json                    # Workspace root scripts (pnpm / npm workspaces)
+│
+├── apps/
+│   ├── api/                        # [Service 1] Fast Ingestion & Search Gateway (Node.js)
+│   │   ├── src/
+│   │   │   ├── config/             # DB, Redis, Kafka, Typesense clients
+│   │   │   ├── controllers/
+│   │   │   │   ├── product.controller.ts # POST /products (Returns 202 instantly)
+│   │   │   │   ├── search.controller.ts  # GET /search (Hybrid Vector + Typo Search)
+│   │   │   │   └── ai-tag.controller.ts  # POST /ai/tags/suggest (Debounced live tags)
+│   │   │   ├── kafka/
+│   │   │   │   └── producer.ts     # Publishes events to 'product-events' topic
+│   │   │   ├── routes/             # API route definitions
+│   │   │   └── server.ts           # Express / Fastify bootstrap
+│   │   └── package.json
+│   │
+│   ├── ai-worker/                  # [Service 2] Background Kafka Consumer Worker Pool
+│   │   ├── src/
+│   │   │   ├── kafka/
+│   │   │   │   └── consumer.ts     # Listens to 'product-events'
+│   │   │   ├── pipelines/
+│   │   │   │   └── ingestion.pipeline.ts # Tag check -> BGE-M3 Embed -> 4a->4b->4c
+│   │   │   ├── storage/
+│   │   │   │   ├── redis.writer.ts # 4a. Writes to Redis hot cache & vector store
+│   │   │   │   ├── mongo.writer.ts # 4b. Writes to MongoDB (Source of Truth)
+│   │   │   │   └── typesense.writer.ts # 4c. Indexes document in Typesense
+│   │   │   └── worker.ts           # Worker entrypoint
+│   │   └── package.json
+│   │
+│   ├── batch-job/                  # [Service 3] Night Re-Index Batch Job
+│   │   ├── src/
+│   │   │   ├── cron.ts             # Scheduled midnight re-indexer
+│   │   │   └── catalog-re-embed.ts # Scans Mongo & repopulates Kafka pipeline
+│   │   └── package.json
+│   │
+│   └── web/                        # [Service 4] Frontend (Next.js / Tailwind)
+│       ├── src/
+│       │   ├── app/
+│       │   │   ├── admin/          # Admin/Seller Dashboard (Live debounced tags)
+│       │   │   │   └── page.tsx    # "Toned Milk 500ml" -> Indic tag chips & save
+│       │   │   └── search/         # Customer Storefront (Blinkit style)
+│       │   │       └── page.tsx    # Search "aaloo", "बटाटा", "potatto"
+│       │   └── components/
+│       │       ├── TagPillGroup.tsx# Editable/Removable Indic & Typo tags
+│       │       └── ProductCard.tsx
+│       └── package.json
+│
+├── packages/                       # Shared modules
+│   ├── ai-engine/                  # Local Ollama AI Client & Indic Prompts
+│   │   ├── src/
+│   │   │   ├── gemma.service.ts    # Gemma 3 Indic tags + typo generation prompt
+│   │   │   ├── embed.service.ts    # BGE-M3 1024-dim dense vector generation
+│   │   │   └── ollama.client.ts    # Ollama HTTP SDK wrapper
+│   │   └── package.json
+│   │
+│   └── shared-types/               # Shared TypeScript Contracts & Schemas
+│       ├── src/
+│       │   ├── product.types.ts    # Product document & Indic tags schema
+│       │   └── event.types.ts      # Kafka 'product-events' payload interface
+│       └── package.json
+│
+└── scripts/
+    ├── init-typesense.ts           # Creates 'products_index' schema with hybrid vector fields
+    └── seed-sample-products.ts     # Sample catalog (Amul Milk, Potato, Kanda, etc.)
+
+
+
+
+
+
+
+
+
+
+
+
+
+BlinkMe/
+├── infra/                                  # [Docker Containers]
+│   ├── mongo/                              # MongoDB service config
+│   │   └── compose.yaml
+│   ├── kafka/                              # Redpanda / Kafka event streaming
+│   │   └── compose.yaml
+│   └── typesense/                          # Typesense Hybrid Engine + Redis Cache
+│       └── compose.yaml
+│
+├── public/                                 # [Frontend Views]
+│   ├── index.html                          # Customer Storefront (Blinkit style instant search)
+│   └── admin.html                          # Seller Panel (Live debounced tags, 9 aisles, 0-result demand table)
+│
+├── src/
+│   ├── server.ts                           # HTTP Server entrypoint (Express + graceful shutdown)
+│   ├── app.ts                              # App configuration (CORS, routes binding)
+│   ├── consumers.ts                        # Background Kafka consumer worker entrypoint
+│   │
+│   ├── bootstrap/                          # [Initializers & Singletons]
+│   │   ├── env.ts                          # Strict ENV validation (Ollama, Typesense, Kafka, Mongo, Redis)
+│   │   ├── database.ts                     # MongoDB connection pool (SSOT)
+│   │   ├── kafka.ts                        # Kafka client (Producer & Consumer instances)
+│   │   ├── redis.ts                        # Redis connection (Hot cache, vector cache, 0-result counter)
+│   │   ├── typesense.ts                    # Typesense client + collection auto-creation
+│   │   ├── ollama.ts                       # Local Ollama client (Gemma 3 & BGE-M3)
+│   │   ├── logger.ts                       # Structured logging (Pino)
+│   │   └── shutdown.ts                     # Graceful shutdown handler (closing sockets/DBs cleanly)
+│   │
+│   ├── features/
+│   │   ├── products/                       # [Product Ingestion & Storage Feature]
+│   │   │   ├── products.model.ts           # Mongoose Schema (10 Indic languages, romanized, typos, vectors)
+│   │   │   ├── products.types.ts           # TypeScript interfaces & DTOs
+│   │   │   ├── products.validation.ts      # Zod validation for product payload
+│   │   │   ├── products.controller.ts      # POST /products -> Publishes to Kafka -> Instant 202 Accepted
+│   │   │   ├── products.router.ts          # Express Router (+ POST /products/:id/retag)
+│   │   │   ├── products.consumer.ts        # Kafka Worker: Tags check -> Vector embed -> Redis -> Mongo -> Typesense
+│   │   │   └── categories.ts               # Fixed 9 quick-commerce aisles (Dairy, Veggies, Snacks, etc.)
+│   │   │
+│   │   ├── ai/                             # [Pan-Indic AI & Guardrail Engine]
+│   │   │   ├── ai.router.ts                # POST /ai/tags/suggest (Called while typing in admin)
+│   │   │   ├── tags.ts                     # Gemma 3 caller (10 languages + transliterations + typos)
+│   │   │   ├── tags.prompt.ts              # Indic system prompt with strict e-commerce boundary
+│   │   │   ├── tag-rules.ts                # Autonomous Guardrail Hook:
+│   │   │   │                               #  - Abusive / vulgar words block
+│   │   │   │                               #  - Indian cultural & religious sensitivity filter
+│   │   │   │                               #  - Veg / Non-veg purity boundary
+│   │   │   │                               #  - Wrong script mismatch remover
+│   │   │   └── tag-rules.check.ts          # Self-check boolean validator for tags
+│   │   │
+│   │   └── search/                         # [Customer Hybrid Search & Demand Mining]
+│   │       ├── search.router.ts            # GET /search?q=... + GET /search/missed-demand
+│   │       ├── search.service.ts           # Redis Cache -> Query Vector (BGE-M3) -> Typesense Hybrid Query
+│   │       │                               #  - Logs Zero-Result searches to Redis for Admin Analytics
+│   │       ├── typesense.schema.ts         # Typesense collection schema (text tokens + 1024-d vector field)
+│   │       └── embed-text.ts               # Concatenates title + all Indic tags for embedding generation
+│   │
+│   ├── shared/                             # [Cross-Cutting Utilities]
+│   │   ├── error.ts                        # Custom ApiError class & centralized error middleware
+│   │   ├── timeout.ts                      # Timeout & circuit breaker utilities
+│   │   ├── mongo-gate.ts                   # DB readiness gate (stops app if Mongo isn't ready)
+│   │   └── pagination.ts                   # Search result pagination helpers
+│   │
+│   └── seed/                               # [Catalog Seeding & Evaluation]
+│       ├── seed-products.ts                # Realistic Indian grocery catalog seed script (Milk, Potato, Kanda, etc.)
+│       ├── reindex.ts                      # Mongo se read karke Typesense collection bulk rebuild script
+│       └── eval.ts                         # Hit@1 Accuracy benchmark test across all 10 Indian languages
+│
+├── tsup.config.ts                          # Build bundler config (server, consumers, scripts)
+├── package.json                            # Dependencies & npm run scripts
+├── .env.example                            # All environment variables template
+└── README.md                               # Project setup and architecture documentation
+
+
+
+
+
+
+
+
+
+
+
+
+
+# MASTER PROMPT — BLINKME UI/UX IMPLEMENTATION
+
+Act as a senior frontend engineer, UI/UX designer, and product designer specializing in modern Indian quick-commerce applications.
+
+Build **BlinkMe**, a premium, production-quality Indian grocery quick-commerce web application inspired by the familiar usability, layout patterns, and shopping experience of Blinkit.
+
+IMPORTANT: This is an implementation task, not a design discussion. Inspect the existing repository first, understand its architecture, and implement the frontend directly in the existing project. Do not replace working backend functionality or unnecessarily restructure the codebase.
+
+## 1. PROJECT CONTEXT
+
+BlinkMe is an Indian grocery search and discovery platform with two interfaces:
+
+1. Customer storefront for browsing and searching groceries.
+2. Admin/seller dashboard for managing products and AI-generated search tags.
+
+The project uses the following technologies and backend capabilities:
+
+- React / Next.js, depending on the existing frontend setup
+- TypeScript
+- Tailwind CSS
+- Node.js and Express API
+- MongoDB as the source of truth
+- Redis for caching
+- Typesense for typo-tolerant and hybrid product search
+- Kafka/Redpanda for asynchronous product ingestion
+- Ollama running Gemma 3 for Indic-language tags
+- BGE-M3 for embeddings
+
+The repository may use either of these structures.
+
+Structure A — separate applications:
+
+apps/
+  api/
+  ai-worker/
+  batch-job/
+  web/
+packages/
+  ai-engine/
+  shared-types/
+scripts/
+
+Structure B — a consolidated backend:
+
+infra/
+public/
+src/
+  server.ts
+  app.ts
+  consumers.ts
+  bootstrap/
+  features/
+    products/
+    ai/
+    search/
+  shared/
+  seed/
+
+Treat the actual repository as the source of truth. Do not assume every folder exists in the current working tree.
+
+## 2. DESIGN DIRECTION
+
+Create a highly polished Indian quick-commerce interface inspired by Blinkit's shopping flow, but use original BlinkMe branding, original illustrations, and original UI assets.
+
+Visual requirements:
+
+- Bright white and warm off-white surfaces.
+- Fresh grocery-green brand color with restrained yellow accents.
+- Bold, readable typography.
+- Compact product cards and clear price hierarchy.
+- Rounded cards and subtle borders.
+- Clean spacing and strong visual hierarchy.
+- High-quality product photography.
+- Responsive mobile-first design.
+- Smooth but restrained hover, focus, loading, and transition states.
+- Fast rendering with minimal unnecessary animations.
+
+Avoid:
+- Generic SaaS dashboard styling for the customer storefront.
+- Huge hero sections that push products below the fold.
+- Excessive gradients, glassmorphism, and decorative animations.
+- Emoji used as substitutes for product photography.
+- Fake functionality or non-working buttons.
+
+## 3. CUSTOMER STOREFRONT
+
+Implement the customer experience under the existing search/storefront route.
+
+### A. Header
+
+Create a compact quick-commerce header containing:
+
+- BlinkMe logo and brand identity.
+- Delivery location selector.
+- Delivery-time estimate with a configurable placeholder.
+- Prominent product search input.
+- Login/account entry point.
+- Cart icon and item count.
+
+On mobile, reorganize the header into a compact location row and a full-width search bar.
+
+Do not claim a real delivery ETA unless the backend provides one.
+
+### B. Search experience
+
+The search interface is a core product feature.
+
+Implement:
+
+- Immediate input feedback.
+- Debounced search requests.
+- Loading indicators and skeletons.
+- Keyboard navigation for suggestions.
+- Clear-search control.
+- Empty-state and error-state handling.
+- Search suggestions and recent searches where supported.
+- Search-result count where available.
+- Filters for category, price, and other fields supported by the API.
+- Sorting where supported.
+- Pagination or infinite scrolling, according to the existing API.
+
+Connect search to the existing backend endpoint, expected to be GET /search.
+
+Inspect the real response schema before implementing API integration. Do not invent endpoint parameters or response fields.
+
+Search must support Indian-language and transliterated queries, including examples such as:
+
+- potato
+- aaloo
+- aloo
+- बटाटा
+- kanda
+- प्याज
+
+These are search examples, not a guarantee that every query already returns equivalent results. Display the actual results returned by the backend.
+
+Preserve the existing Typesense hybrid search implementation. Do not recreate the search engine inside the frontend.
+
+### C. Grocery category navigation
+
+Build a compact category-navigation area with relevant Indian grocery categories:
+
+- Fruits & Vegetables
+- Dairy & Eggs
+- Atta, Rice & Dal
+- Snacks
+- Beverages
+- Packaged Foods
+- Personal Care
+- Household Essentials
+- Other categories supported by the existing product data
+
+Use original category icons or illustrations with consistent sizing.
+
+### D. Product listing
+
+Create a dense, attractive grocery-product grid.
+
+Each product card should support the actual fields available from the backend, such as:
+
+- Product image
+- Product name
+- Quantity or pack size
+- Price
+- Original price or discount, if supplied
+- Delivery information, if supplied
+- Add-to-cart button
+- Quantity controls after adding
+
+Requirements:
+
+- Responsive grid with multiple columns on desktop and fewer columns on mobile.
+- Consistent card heights and image ratios.
+- Accessible button labels.
+- Clear prices and pack sizes.
+- Loading skeletons.
+- Useful empty states.
+- Graceful handling of missing product images.
+- No fabricated reviews, discounts, stock levels, or ratings.
+
+If the backend does not provide cart functionality, implement a clearly scoped client-side cart and keep its limitations explicit.
+
+### E. Product interaction
+
+Implement:
+
+- Add to cart.
+- Increment/decrement quantities.
+- Cart count updates.
+- Cart drawer or suitable cart page.
+- Product-detail interaction if supported by the current routing architecture.
+
+Ensure quantity and price calculations are correct.
+
+Do not add payment processing or pretend an order has been placed unless a real checkout backend exists.
+
+## 4. ADMIN / SELLER DASHBOARD
+
+Implement the existing admin route, preserving its current routing conventions.
+
+The dashboard should feel like a practical Indian grocery catalog management tool.
+
+Include:
+
+- Compact sidebar or responsive navigation.
+- Overview metrics only when backed by real data.
+- Product catalog table or grid.
+- Add/edit product form.
+- Product name, price, pack size, category, and image fields supported by the backend.
+- Validation errors and success/error notifications.
+- Searchable product list.
+- Product ingestion status where the backend exposes it.
+
+### AI-assisted tag editor
+
+Integrate the existing POST /ai/tags/suggest endpoint if present.
+
+The UI should:
+
+- Request suggestions after the user pauses typing.
+- Debounce requests.
+- Show a loading state.
+- Display generated tags as editable chips.
+- Allow individual tags to be removed.
+- Allow tags to be added manually.
+- Distinguish generated suggestions from saved tags.
+- Let the seller review and edit suggestions before saving.
+- Handle timeouts and model failures gracefully.
+
+Example product: Toned Milk 500ml.
+
+Illustrative tag suggestions could include milk, toned milk, दूध, and relevant transliterations or spelling variants. Treat these as examples, not hardcoded AI output.
+
+Respect all existing server-side guardrails. Never assume AI-generated tags are safe or correct simply because they were generated.
+
+## 5. API INTEGRATION
+
+Before writing integration code:
+
+1. Inspect existing route definitions and controllers.
+2. Inspect TypeScript types and request/response schemas.
+3. Identify the actual API base URL and environment-variable conventions.
+4. Inspect the existing frontend routing framework.
+5. Reuse existing API clients and utilities if available.
+
+Expected endpoints from the project description:
+
+- POST /products
+- GET /search
+- POST /ai/tags/suggest
+
+Verify each endpoint in the repository.
+
+If product creation returns HTTP 202, display an accurate message such as “Product accepted for processing.” Do not claim the product has finished indexing until the backend confirms that status.
+
+Use environment variables for API configuration. Never hardcode secrets, database credentials, or private API keys into frontend code.
+
+Implement useful error handling for:
+- Network failures.
+- Invalid requests.
+- Rate limits.
+- Backend errors.
+- Empty search results.
+- AI service timeouts.
+
+Do not bypass the backend by accessing MongoDB, Kafka, or private infrastructure directly from the browser.
+
+## 6. FRONTEND ARCHITECTURE
+
+Keep the frontend organized according to the existing framework.
+
+For Next.js, prefer reusable components and route-level separation using the App Router if it is already configured.
+
+Suggested component organization, adapted to the existing project:
+
+components/
+  layout/
+  search/
+  products/
+  cart/
+  admin/
+  ui/
+
+Use clear TypeScript interfaces based on the real API schemas.
+
+Separate:
+- UI components.
+- API client logic.
+- Reusable hooks.
+- Form validation.
+- Page-level orchestration.
+
+Avoid giant components, unnecessary global state, duplicated API logic, and excessive dependencies.
+
+Use the project's existing state-management approach. Do not introduce Redux or another library unless the requirements justify it.
+
+## 7. ACCESSIBILITY AND RESPONSIVENESS
+
+The application must work well at:
+
+- 360px mobile width.
+- 390px mobile width.
+- Tablet widths.
+- 1366px desktop width.
+- Large desktop widths.
+
+Requirements:
+
+- Keyboard-accessible navigation.
+- Visible focus states.
+- Semantic HTML.
+- Proper labels and accessible names.
+- Sufficient color contrast.
+- Reduced-motion support.
+- Touch-friendly controls.
+- No horizontal overflow on mobile.
+
+## 8. PERFORMANCE
+
+- Use optimized image loading.
+- Avoid unnecessarily large client-side bundles.
+- Debounce search requests.
+- Cancel or ignore stale search responses.
+- Avoid unnecessary re-renders.
+- Use appropriate loading skeletons.
+- Keep animations lightweight.
+- Use Next.js image optimization when compatible with the existing setup.
+
+Do not implement speculative optimizations that make the code harder to maintain.
+
+## 9. EXECUTION PLAN
+
+Work in this order:
+
+Phase 1: Repository inspection
+- Inspect the existing files, package scripts, routes, schemas, and dependencies.
+- Determine which frontend structure is actually present.
+- Identify existing working functionality and preserve it.
+
+Phase 2: Design foundation
+- Define brand tokens, typography, spacing, buttons, inputs, cards, and responsive layout.
+- Establish a consistent BlinkMe design system.
+
+Phase 3: Customer storefront
+- Build the header, location area, search, categories, product grid, and cart interaction.
+
+Phase 4: Seller dashboard
+- Build product management and AI-assisted tag editing.
+
+Phase 5: Backend integration
+- Connect real endpoints and handle loading, errors, validation, and asynchronous ingestion.
+
+Phase 6: Quality checks
+- Run the existing lint, type-check, and build commands where available.
+- Fix errors introduced by the implementation.
+- Check mobile and desktop layouts.
+- Verify that existing backend code and API contracts remain intact.
+
+## 10. FINAL REQUIREMENTS
+
+- Implement the application directly in the repository.
+- Do not merely return a plan, tutorial, or mockup.
+- Do not replace the existing project with a fresh starter template.
+- Do not silently remove existing features.
+- Do not fabricate backend capabilities.
+- Do not expose secrets.
+- Do not use proprietary Blinkit logos or copy its exact assets.
+- Use original BlinkMe branding and original assets.
+- Prefer a complete, cohesive implementation over disconnected visual components.
+
+At completion, summarize:
+1. Files created or modified.
+2. Features implemented.
+3. API endpoints integrated.
+4. Commands run and their results.
+5. Any remaining backend dependencies or incomplete features.
+
+Begin by inspecting the repository, then implement the customer storefront and seller dashboard using the existing architecture.

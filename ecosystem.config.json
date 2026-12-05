@@ -1,0 +1,32 @@
+{
+  "apps": [
+    {
+      "name": "jaldi-v2-server",
+      "script": "dist/server.js",
+      "instances": 1,
+      "exec_mode": "fork",
+      "watch": false,
+      "env": {
+        "NODE_ENV": "production",
+        "PORT": 5004
+      },
+      "error_file": "logs/server-error.log",
+      "out_file": "logs/server-out.log",
+      "log_date_format": "YYYY-MM-DD HH:mm:ss"
+    },
+    {
+      "name": "jaldi-v2-workers",
+      "script": "dist/workers.js",
+      "instances": 1,
+      "exec_mode": "fork",
+      "watch": false,
+      "env": {
+        "NODE_ENV": "production",
+        "WORKER_ROLES": "all"
+      },
+      "error_file": "logs/workers-error.log",
+      "out_file": "logs/workers-out.log",
+      "log_date_format": "YYYY-MM-DD HH:mm:ss"
+    }
+  ]
+}

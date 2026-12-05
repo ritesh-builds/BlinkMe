@@ -1,0 +1,25 @@
+services:
+  typesense:
+    image: typesense/typesense:27.1
+    container_name: blinkme-typesense
+    restart: on-failure
+    ports:
+      - "8108:8108"
+    environment:
+      TYPESENSE_DATA_DIR: /data
+      TYPESENSE_API_KEY: xyzBlinkMeTypesenseKey123
+      TYPESENSE_ENABLE_CORS: "true"
+    volumes:
+      - typesense-data:/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: blinkme-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+
+volumes:
+  typesense-data:
+  redis-data:
